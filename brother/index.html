@@ -13,6 +13,45 @@
   }
 
   body { margin:0; overflow:hidden; background:#e9e9e9; }
+
+  .video-warp-gui {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 10;
+    width: 230px;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(10, 10, 10, 0.78);
+    color: #fff;
+    font: 12px/1.3 monospace;
+    backdrop-filter: blur(12px);
+    user-select: none;
+  }
+
+  .video-warp-gui h2 {
+    margin: 0 0 10px;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .video-warp-gui label {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    align-items: center;
+    margin: 8px 0;
+  }
+
+  .video-warp-gui input[type="range"] {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .video-warp-gui .value {
+    color: #a8ffcf;
+  }
 </style>
 </head>
 <body>
@@ -44,11 +83,14 @@ const introCameraStartZ = 2.35;
 
 //////// Y SPIN
 const spinSpeed = 0.1;
-const preIntroStartRotationDegrees = -30;
-const introSpinTurns = 2;
+const preIntroStartRotationDegrees = 40;
+const introSpinTurns = 1;
 const introAnimationDurationMs = 2000;
-const introSwitchEnabled = true;
-const introSwitchPoint = { type: 'degrees', value: -30 };
+const introSwitchEnabled = false;
+const introSwitchPoint = { type: 'time', value: 0.5 };
+const outerCopyIntroRepeatEnabled = true;
+const outerCopyIntroRepeatProgress = 0.38;
+const innerRingIntroDelaySeconds = 1;
 
 //////// TILT
 const baseTiltX = THREE.MathUtils.degToRad(-2.5);
@@ -58,7 +100,7 @@ const secondaryRotationZAmount = THREE.MathUtils.degToRad(8);
 const secondaryRotationSpeed = 0.1;
 
 //////// STREAM WIDTH AND SPACING
-const streamWidthStartScale = 0.4;
+const streamWidthStartScale = 1;
 const streamWidthEndScale = 1;
 const streamGapStartScale = 0.1;
 const streamGapEndScale = 1;
@@ -75,7 +117,7 @@ const mobileConstructedRingEndScale = constructedRingEndScale * 0.5;
 
 //////// MARQUEE PHASE
 const marqueePhaseEnabled = true;
-const marqueePhaseDelayMs = 4000;
+const marqueePhaseDelayMs = 2600;
 const marqueePhaseDurationMs = 800;
 const marqueeOuterScale = 4.5;
 const marqueeOuterDepthScale = 0.01;
@@ -138,17 +180,24 @@ const videoSphereLayerSettings = {
     'BrotherCut_SD.mp4',
   ],
   segments: 128,
-  radius: 0.15,
+  radius: 0.001,
   radiusMobile: 0.05,
-  z: 0,
-  delayMs: 2400,
-  introAnimationMs: 1600,
+  z: -3,
+  delayMs: 600,
+  introAnimationMs: 600,
   spinTimeMs: 0,
   expandAnimationMs: 400,
   spinTurns: 0.8,
-  edgeUvBend: 0.4,
-  edgeUvWidthStart: 0.6,
+  showGui: false,
+  debugMode: false,
+  debugProgress: 1,
+  edgeUvWidthStart: 0.05,
+  edgeUvBendStart: 0.2,
   edgeUvWidthEnd: 0.1,
+  edgeUvBendEnd: 0.5,
+  edgeBendLag: 0.5,
+  edgeChromaticAberration: 0.1,
+  fadeUpDurationMs: 350,
   renderOrder: 0,
 };
 
@@ -265,6 +314,8 @@ function createVideoWarpGeometry(widthSegments, heightSegments) {
   const geometry = new THREE.BufferGeometry();
   const positions = [];
   const uvs = [];
+  const edgeChromatics = [];
+  const edgeDirections = [];
   const indices = [];
 
   for (let y = 0; y <= heightSegments; y++) {
@@ -275,6 +326,8 @@ function createVideoWarpGeometry(widthSegments, heightSegments) {
 
       positions.push(0, 0, 0);
       uvs.push(u, v);
+      edgeChromatics.push(0);
+      edgeDirections.push(0, 0);
     }
   }
 
@@ -293,6 +346,8 @@ function createVideoWarpGeometry(widthSegments, heightSegments) {
   geometry.setIndex(indices);
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('edgeChromatic', new THREE.Float32BufferAttribute(edgeChromatics, 1));
+  geometry.setAttribute('edgeDirection', new THREE.Float32BufferAttribute(edgeDirections, 2));
 
   return geometry;
 }
@@ -319,12 +374,104 @@ function getVideoSphereRadius() {
     : videoSphereLayerSettings.radius;
 }
 
+function getVideoEdgeWidth(warpProgress) {
+  return THREE.MathUtils.lerp(
+    videoSphereLayerSettings.edgeUvWidthStart,
+    videoSphereLayerSettings.edgeUvWidthEnd,
+    smoothstep(0, 1, warpProgress)
+  );
+}
+
+function getVideoEdgeBend(warpProgress) {
+  return THREE.MathUtils.lerp(
+    videoSphereLayerSettings.edgeUvBendStart,
+    videoSphereLayerSettings.edgeUvBendEnd,
+    smoothstep(0, 1, warpProgress)
+  );
+}
+
+function getVideoEdgeStrength(warpProgress) {
+  if (videoSphereLayerSettings.debugMode) {
+    return 1;
+  }
+
+  const fadeStart = THREE.MathUtils.lerp(
+    0.72,
+    0.96,
+    clamp01(videoSphereLayerSettings.edgeBendLag)
+  );
+
+  return 1 - smoothstep(fadeStart, 1, warpProgress);
+}
+
+function getVideoFadeOpacity(warpProgress) {
+  const fadeDurationMs = videoSphereLayerSettings.fadeUpDurationMs;
+
+  if (fadeDurationMs <= 0) {
+    return 1;
+  }
+
+  const fadeDurationProgress = clamp01(
+    fadeDurationMs / Math.max(videoSphereLayerSettings.expandAnimationMs, 1)
+  );
+  const fadeStartProgress = 1 - fadeDurationProgress;
+
+  return smoothstep(fadeStartProgress, 1, warpProgress);
+}
+
+function getRoundedRectEdgeInfo(x, y, halfWidth, halfHeight, cornerRadius) {
+  const absX = Math.abs(x);
+  const absY = Math.abs(y);
+  const signX = Math.sign(x) || 1;
+  const signY = Math.sign(y) || 1;
+  const radius = Math.max(
+    Math.min(cornerRadius, halfWidth, halfHeight),
+    0
+  );
+
+  if (radius <= 0.0001) {
+    const distanceX = Math.max(halfWidth - absX, 0);
+    const distanceY = Math.max(halfHeight - absY, 0);
+
+    return distanceX < distanceY
+      ? { distance: distanceX, normalX: signX, normalY: 0 }
+      : { distance: distanceY, normalX: 0, normalY: signY };
+  }
+
+  const cornerCenterX = Math.max(halfWidth - radius, 0);
+  const cornerCenterY = Math.max(halfHeight - radius, 0);
+
+  if (absX > cornerCenterX && absY > cornerCenterY) {
+    const localX = absX - cornerCenterX;
+    const localY = absY - cornerCenterY;
+    const localLength = Math.sqrt((localX * localX) + (localY * localY)) || 1;
+
+    return {
+      distance: Math.max(radius - localLength, 0),
+      normalX: signX * (localX / localLength),
+      normalY: signY * (localY / localLength),
+    };
+  }
+
+  const distanceX = Math.max(halfWidth - absX, 0);
+  const distanceY = Math.max(halfHeight - absY, 0);
+
+  return distanceX < distanceY
+    ? { distance: distanceX, normalX: signX, normalY: 0 }
+    : { distance: distanceY, normalX: 0, normalY: signY };
+}
+
 function updateVideoSphereGeometry(layer, warpProgress) {
   const positions = layer.geometry.attributes.position;
   const uvs = layer.geometry.attributes.uv;
+  const edgeChromatics = layer.geometry.attributes.edgeChromatic;
+  const edgeDirections = layer.geometry.attributes.edgeDirection;
   const radius = getVideoSphereRadius();
   const morphProgress = 1 - Math.pow(1 - warpProgress, 2);
   const textureProgress = smoothstep(0, 0.9, warpProgress);
+  const meshRotationY = layer.sphereMesh ? layer.sphereMesh.rotation.y : 0;
+  const meshRotationCos = Math.cos(meshRotationY);
+  const meshRotationSin = Math.sin(meshRotationY);
 
   for (let i = 0; i < positions.count; i++) {
     const uvIndex = i * 2;
@@ -392,28 +539,50 @@ function updateVideoSphereGeometry(layer, warpProgress) {
       layer.finalRectangleSize.halfHeight,
       morphProgress
     );
-    const normalizedX = currentHalfWidth === 0
-      ? 0
-      : morphedX / currentHalfWidth;
-    const normalizedY = currentHalfHeight === 0
-      ? 0
-      : morphedY / currentHalfHeight;
-    const edgeShapeProgress = smoothstep(0, 1, warpProgress);
-    const edgeWidth = THREE.MathUtils.lerp(
-      videoSphereLayerSettings.edgeUvWidthStart,
-      videoSphereLayerSettings.edgeUvWidthEnd,
-      edgeShapeProgress
+    const currentCornerRadius = THREE.MathUtils.lerp(
+      1,
+      Math.min(cornerRadius, layer.finalRectangleSize.halfWidth, layer.finalRectangleSize.halfHeight),
+      morphProgress
     );
-    const edgeActivation = smoothstep(0.02, 0.16, warpProgress);
-    const edgeFade = 1 - smoothstep(0.62, 1, warpProgress);
-    const edgeUvBend = videoSphereLayerSettings.edgeUvBend *
-      edgeActivation *
-      edgeFade;
-    const horizontalEdge = smoothstep(1 - edgeWidth, 1, Math.abs(normalizedX));
-    const verticalEdge = smoothstep(1 - edgeWidth, 1, Math.abs(normalizedY));
+    const edgeWidth = getVideoEdgeWidth(warpProgress);
+    const edgeStrength = getVideoEdgeStrength(warpProgress);
+    const edgeUvBend = getVideoEdgeBend(warpProgress) * edgeStrength;
+    const viewSphereX = (x * meshRotationCos) + (z * meshRotationSin);
+    const circleRadius = Math.sqrt((viewSphereX * viewSphereX) + (y * y)) || 0;
+    const circleDistanceToEdge = Math.max(1 - circleRadius, 0);
+    const circleEdge = 1 - smoothstep(0, Math.max(edgeWidth, 0.0001), circleDistanceToEdge);
+    const circleNormalX = circleRadius === 0 ? 0 : viewSphereX / circleRadius;
+    const circleNormalY = circleRadius === 0 ? 1 : y / circleRadius;
+    const roundedRectEdge = getRoundedRectEdgeInfo(
+      morphedX,
+      morphedY,
+      currentHalfWidth,
+      currentHalfHeight,
+      currentCornerRadius
+    );
+    const roundedRectEdgeWidth = Math.max(
+      edgeWidth * Math.min(currentHalfWidth, currentHalfHeight),
+      0.0001
+    );
+    const roundedRectEdgeAmount = 1 - smoothstep(0, roundedRectEdgeWidth, roundedRectEdge.distance);
+    const silhouetteProgress = smoothstep(0.08, 0.78, warpProgress);
+    const edgeAmount = THREE.MathUtils.lerp(circleEdge, roundedRectEdgeAmount, silhouetteProgress);
+    const blendedNormalX = THREE.MathUtils.lerp(circleNormalX, roundedRectEdge.normalX, silhouetteProgress);
+    const blendedNormalY = THREE.MathUtils.lerp(circleNormalY, roundedRectEdge.normalY, silhouetteProgress);
+    const blendedNormalLength = Math.sqrt(
+      (blendedNormalX * blendedNormalX) +
+      (blendedNormalY * blendedNormalY)
+    ) || 1;
+    const edgeNormalX = blendedNormalX / blendedNormalLength;
+    const edgeNormalY = blendedNormalY / blendedNormalLength;
 
-    finalU += Math.sign(normalizedX) * horizontalEdge * horizontalEdge * edgeUvBend;
-    finalV -= Math.sign(normalizedY) * verticalEdge * verticalEdge * edgeUvBend;
+    finalU += edgeNormalX * edgeAmount * edgeUvBend;
+    finalV -= edgeNormalY * edgeAmount * edgeUvBend;
+
+    const directionX = edgeNormalX * edgeAmount;
+    const directionY = -edgeNormalY * edgeAmount;
+    const directionLength = Math.sqrt((directionX * directionX) + (directionY * directionY)) || 1;
+    const chromaticMask = edgeAmount * edgeStrength;
 
     const sphereZ = z * radius * (1 - morphProgress);
 
@@ -424,11 +593,83 @@ function updateVideoSphereGeometry(layer, warpProgress) {
       sphereZ
     );
     uvs.setXY(i, finalU, finalV);
+    edgeChromatics.setX(i, chromaticMask);
+    edgeDirections.setXY(i, directionX / directionLength, directionY / directionLength);
   }
 
   positions.needsUpdate = true;
   uvs.needsUpdate = true;
+  edgeChromatics.needsUpdate = true;
+  edgeDirections.needsUpdate = true;
   layer.geometry.computeBoundingSphere();
+}
+
+function configureVideoSphereTexture(texture) {
+  texture.encoding = THREE.sRGBEncoding;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+
+  return texture;
+}
+
+function createVideoSphereMaterial(texture) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: texture },
+      uChromaticAberration: { value: videoSphereLayerSettings.edgeChromaticAberration },
+      uOpacity: { value: 1 },
+    },
+    vertexShader: `
+      attribute float edgeChromatic;
+      attribute vec2 edgeDirection;
+
+      varying vec2 vUv;
+      varying float vEdgeChromatic;
+      varying vec2 vEdgeDirection;
+
+      void main() {
+        vUv = uv;
+        vEdgeChromatic = edgeChromatic;
+        vEdgeDirection = edgeDirection;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+
+      uniform sampler2D uMap;
+      uniform float uChromaticAberration;
+      uniform float uOpacity;
+
+      varying vec2 vUv;
+      varying float vEdgeChromatic;
+      varying vec2 vEdgeDirection;
+
+      void main() {
+        vec2 direction = length(vEdgeDirection) > 0.0001
+          ? normalize(vEdgeDirection)
+          : vec2(0.0);
+        float amount = uChromaticAberration * vEdgeChromatic;
+        vec2 redUv = clamp(vUv + (direction * amount), vec2(0.0), vec2(1.0));
+        vec2 blueUv = clamp(vUv - (direction * amount), vec2(0.0), vec2(1.0));
+        vec4 baseColor = texture2D(uMap, vUv);
+
+        gl_FragColor = vec4(
+          texture2D(uMap, redUv).r,
+          baseColor.g,
+          texture2D(uMap, blueUv).b,
+          baseColor.a * uOpacity
+        );
+      }
+    `,
+    side: THREE.FrontSide,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  });
 }
 
 function createVideoSphereLayer() {
@@ -455,24 +696,18 @@ function createVideoSphereLayer() {
     video.setAttribute('webkit-playsinline', '');
   }
 
-  const texture = video
-    ? new THREE.VideoTexture(video)
-    : createVideoTestTexture();
-  texture.encoding = THREE.sRGBEncoding;
-  texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.generateMipmaps = false;
+  const videoTexture = video
+    ? configureVideoSphereTexture(new THREE.VideoTexture(video))
+    : null;
+  const testTexture = configureVideoSphereTexture(createVideoTestTexture());
+  let activeTexture = videoTexture || testTexture;
 
-  if (video) {
-    texture.premultiplyAlpha = false;
-    texture.unpackAlignment = 1;
+  if (videoTexture) {
+    videoTexture.premultiplyAlpha = false;
+    videoTexture.unpackAlignment = 1;
   }
 
-  const sphereMaterial = new THREE.MeshBasicMaterial({
-    map: texture,
-    side: THREE.FrontSide,
-    toneMapped: false,
-  });
+  const sphereMaterial = createVideoSphereMaterial(activeTexture);
   sphereMaterial.toneMapped = false;
   sphereMaterial.fog = false;
   const geometry = createVideoWarpGeometry(
@@ -506,8 +741,8 @@ function createVideoSphereLayer() {
       return video.videoWidth / video.videoHeight;
     }
 
-    if (texture.image && texture.image.width && texture.image.height) {
-      return texture.image.width / texture.image.height;
+    if (activeTexture.image && activeTexture.image.width && activeTexture.image.height) {
+      return activeTexture.image.width / activeTexture.image.height;
     }
 
     return 16 / 9;
@@ -547,6 +782,23 @@ function createVideoSphereLayer() {
     updateFinalUvCrop(viewportWidth, viewportHeight);
   }
 
+  function setActiveTexture(nextTexture) {
+    if (activeTexture === nextTexture) {
+      return;
+    }
+
+    activeTexture = nextTexture;
+    sphereMaterial.uniforms.uMap.value = activeTexture;
+    syncScreenAspect();
+  }
+
+  function syncDebugMode() {
+    const nextTexture = videoTexture || testTexture;
+
+    setActiveTexture(nextTexture);
+    tryPlayVideo();
+  }
+
   function tryPlayVideo() {
     if (!video) {
       return;
@@ -581,10 +833,13 @@ function createVideoSphereLayer() {
     geometry,
     baseUvs,
     video,
+    videoTexture,
+    testTexture,
     selectedVideoUrl,
-    texture,
+    texture: activeTexture,
     finalRectangleSize,
     finalUvCrop,
+    syncDebugMode,
     tryPlayVideo,
     syncScreenAspect,
   };
@@ -598,7 +853,95 @@ function createVideoSphereLayer() {
   return layer;
 }
 
+function applyVideoWarpControlChange() {
+  if (!videoSphereLayer) {
+    return;
+  }
+
+  videoSphereLayer.material.uniforms.uChromaticAberration.value =
+    videoSphereLayerSettings.edgeChromaticAberration;
+  videoSphereLayer.material.uniforms.uOpacity.value =
+    videoSphereLayerSettings.debugMode
+      ? 1
+      : getVideoFadeOpacity(0);
+  videoSphereLayer.syncDebugMode();
+  videoSphereLayer.syncScreenAspect();
+  updateVideoSphereGeometry(
+    videoSphereLayer,
+    videoSphereLayerSettings.debugMode ? videoSphereLayerSettings.debugProgress : 0
+  );
+}
+
+function createVideoWarpGui() {
+  if (!videoSphereLayerSettings.showGui) {
+    return;
+  }
+
+  const panel = document.createElement('div');
+  panel.className = 'video-warp-gui';
+  panel.innerHTML = '<h2>Video edge warp</h2>';
+
+  function addRange(labelText, key, min, max, step) {
+    const label = document.createElement('label');
+    const text = document.createElement('span');
+    const value = document.createElement('span');
+    const input = document.createElement('input');
+
+    text.textContent = labelText;
+    value.className = 'value';
+    input.type = 'range';
+    input.min = min;
+    input.max = max;
+    input.step = step;
+    input.value = videoSphereLayerSettings[key];
+
+    function syncValue() {
+      const numericValue = Number(input.value);
+
+      videoSphereLayerSettings[key] = numericValue;
+      value.textContent = numericValue.toFixed(step < 0.001 ? 4 : 3).replace(/0+$/, '').replace(/\.$/, '');
+      applyVideoWarpControlChange();
+    }
+
+    input.addEventListener('input', syncValue);
+    syncValue();
+
+    label.append(text, value, input);
+    panel.appendChild(label);
+  }
+
+  function addCheckbox(labelText, key) {
+    const label = document.createElement('label');
+    const text = document.createElement('span');
+    const input = document.createElement('input');
+
+    text.textContent = labelText;
+    input.type = 'checkbox';
+    input.checked = Boolean(videoSphereLayerSettings[key]);
+    input.addEventListener('change', () => {
+      videoSphereLayerSettings[key] = input.checked;
+      applyVideoWarpControlChange();
+    });
+
+    label.append(text, input);
+    panel.appendChild(label);
+  }
+
+  addCheckbox('debug scrub', 'debugMode');
+  addRange('progress', 'debugProgress', 0, 1, 0.001);
+  addRange('start width', 'edgeUvWidthStart', 0.01, 1, 0.01);
+  addRange('start bend', 'edgeUvBendStart', 0, 1, 0.01);
+  addRange('end width', 'edgeUvWidthEnd', 0.01, 1, 0.01);
+  addRange('end bend', 'edgeUvBendEnd', 0, 1, 0.01);
+  addRange('bend lag', 'edgeBendLag', 0, 0.5, 0.001);
+  addRange('chromatic', 'edgeChromaticAberration', 0, 0.5, 0.001);
+  addRange('fade ms', 'fadeUpDurationMs', 0, 2000, 1);
+
+  document.body.appendChild(panel);
+}
+
 videoSphereLayer = createVideoSphereLayer();
+createVideoWarpGui();
 
 function getIsMobileLayout() {
   return window.matchMedia(`(max-width: ${mobileLayoutBreakpoint}px)`).matches;
@@ -907,6 +1250,10 @@ function updateRingStreamWidth(stream, widthScale, gapScale, radius) {
   stream.meshes.forEach((mesh, i) => {
     const flatOffset = (i * scaledSlotWidth) + (scaledGap * 0.5);
 
+    if (stream.introRepeatCopies) {
+      mesh.visible = stream.repeatCopiesVisible || i === stream.repeatSingleCopyIndex;
+    }
+
     updateBentGeometry(
       mesh.geometry,
       stream.sourceGeometry,
@@ -935,6 +1282,9 @@ function buildRingPart(sourceMesh, part, radius) {
     isInnerRing: part.isInnerRing,
     isTextRing: Boolean(part.text),
     mobileMarqueeOnly: Boolean(part.mobileMarqueeOnly),
+    introRepeatCopies: Boolean(part.introRepeatCopies),
+    repeatCopiesVisible: !part.introRepeatCopies,
+    repeatSingleCopyIndex: Math.floor(part.copies * 0.5),
     sourceGeometry,
     sourceBounds,
     material: cloneMaterial(sourceMesh.material),
@@ -972,6 +1322,7 @@ function getConstructedRingParts() {
       text: currentOuterText,
       copies: currentOuterText ? outerTextCopies : outerRingCopies,
       isInnerRing: false,
+      introRepeatCopies: !currentOuterText && outerRingCopies > 1,
     },
     {
       ...innerRingOption,
@@ -1121,6 +1472,19 @@ function updateVideoSphereLayer(delta, now) {
     return;
   }
 
+  videoSphereLayer.material.uniforms.uChromaticAberration.value =
+    videoSphereLayerSettings.edgeChromaticAberration;
+  videoSphereLayer.syncDebugMode();
+  videoSphereLayer.syncScreenAspect();
+
+  if (videoSphereLayerSettings.debugMode) {
+    videoSphereLayer.sphereMesh.rotation.set(0, Math.PI, 0);
+    videoSphereLayer.sphereMesh.scale.setScalar(1);
+    videoSphereLayer.material.uniforms.uOpacity.value = 1;
+    updateVideoSphereGeometry(videoSphereLayer, videoSphereLayerSettings.debugProgress);
+    return;
+  }
+
   const elapsedMs = getVideoSphereElapsedMs(now);
   const introStartMs = videoSphereLayerSettings.delayMs;
   const expandStartMs = introStartMs +
@@ -1150,7 +1514,7 @@ function updateVideoSphereLayer(delta, now) {
 
   videoSphereLayer.sphereMesh.rotation.set(0, Math.PI + spinAngle, 0);
   videoSphereLayer.sphereMesh.scale.setScalar(easeOutCubic(introProgress));
-  videoSphereLayer.syncScreenAspect();
+  videoSphereLayer.material.uniforms.uOpacity.value = getVideoFadeOpacity(warpProgress);
   updateVideoSphereGeometry(videoSphereLayer, warpProgress);
 
   if (videoSphereLayer.video && videoSphereLayer.video.paused) {
@@ -1296,16 +1660,31 @@ function updateOuterRingSidedness(hasPassedSwitch) {
   });
 }
 
+function updateOuterCopyIntroRepeat(introProgress) {
+  const shouldRepeatCopies = !outerCopyIntroRepeatEnabled ||
+    introProgress >= outerCopyIntroRepeatProgress;
+ 
+  constructedRingStreams.forEach((stream) => {
+    if (stream.introRepeatCopies) {
+      stream.repeatCopiesVisible = shouldRepeatCopies;
+    }
+  });
+}
+
 function updateIntroSwitchState(introProgress, marqueeProgress) {
   const hasPassedSwitch = !introSwitchEnabled || introProgress >= introSwitchProgress;
+  const hasPassedInnerRingDelay = introProgress >= clamp01(
+    innerRingIntroDelaySeconds / (introAnimationDurationMs * 0.001)
+  );
 
+  updateOuterCopyIntroRepeat(introProgress);
   updateOuterRingSidedness(hasPassedSwitch);
 
   constructedRingStreams.forEach((stream) => {
     if (stream.mobileMarqueeOnly) {
       stream.group.visible = false;
     } else if (stream.isInnerRing) {
-      stream.group.visible = hasPassedSwitch && marqueeProgress === 0;
+      stream.group.visible = hasPassedInnerRingDelay && marqueeProgress === 0;
     } else {
       stream.group.visible = true;
     }
