@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="icon" href="data:,">
     <title>Inkling</title>
-    <script type="module" crossorigin src="/inkling/assets/index-CqazEZ_K.js"></script>
-    <link rel="stylesheet" crossorigin href="/inkling/assets/index-B5FFlYOE.css">
+    <script type="module" crossorigin src="/inkling/assets/index-B3-UMX68.js"></script>
+    <link rel="stylesheet" crossorigin href="/inkling/assets/index-DeJ4u3eR.css">
   </head>
   <body data-barba="wrapper">
     <main data-barba="container" data-barba-namespace="inkling">
@@ -55,16 +55,22 @@
             <label hidden title="Only one script is available in this collection">Script type 2 <input type="radio" name="script" value="2" disabled></label>
             <button class="mode" role="switch" aria-checked="false">Mode</button>
           </div>
-          <figure aria-live="polite" aria-atomic="true">
-            <div class="number">
-              <span data-level="Book"></span>
-              <span data-level="Chapter"></span>
-              <span data-level="Paragraph"></span>
-              <span data-level="Sentence"></span>
+          <div class="preview">
+            <figure aria-live="polite" aria-atomic="true">
+              <div class="number">
+                <span data-level="Book"></span>
+                <span data-level="Chapter"></span>
+                <span data-level="Paragraph"></span>
+                <span data-level="Sentence"></span>
+              </div>
+              <div class="art" aria-hidden="true"></div>
+              <figcaption></figcaption>
+            </figure>
+            <div class="preview-steps" role="group" aria-label="Reading navigation" hidden>
+              <button type="button" class="prev">Prev</button>
+              <button type="button" class="next">Next</button>
             </div>
-            <div class="art" aria-hidden="true"></div>
-            <figcaption></figcaption>
-          </figure>
+          </div>
         </div>
         <aside class="stroke-controls" aria-label="Stroke settings" hidden>
           <label>Weight <input name="weight" type="range" min="0.2" max="2.5" step="0.05"><output></output></label>
