@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="icon" href="data:,">
+    <title>Inkling</title>
+    <script type="module" crossorigin src="/inkling/assets/index-CqazEZ_K.js"></script>
+    <link rel="stylesheet" crossorigin href="/inkling/assets/index-B5FFlYOE.css">
+  </head>
+  <body data-barba="wrapper">
+    <main data-barba="container" data-barba-namespace="inkling">
+      <div class="screen">
+        <section class="intro">
+          <div class="masthead">
+            <button class="brand" aria-expanded="true" aria-controls="story">Inkling<sup>®</sup></button>
+            <span class="loader" role="progressbar" aria-label="Loading selection" aria-valuenow="0">0%</span>
+          </div>
+          <div id="story" class="scroll" role="region" aria-label="About Inkling" tabindex="0">
+            <div class="story-content">
+              <div class="summary">
+                <p>How would you summarise a book? Have you ever been disappointed by a blurb? How often have you thought that it either reveals too much or tells you way too little?</p>
+                <p>We took an artistic approach to tackle this problem. We were inspired by different types of script that can either represent pronunciation, as in most European languages, or entire concepts like house or man, as it is the case in some East Asian languages. Why stopping here? Our machine learning method, called <em><a href="https://github.com/leoTiez/inkler" target="_blank" rel="noopener noreferrer" data-barba-prevent>Inkler</a>,</em> turns entire sentences, paragraphs, chapters, and books into single hand-drawn characters made of a few of strokes.</p>
+                <p><em>Inkler</em> works in three constantly competing parts. The first part, called encoder, finds a concise summary of paragraphs, chapters, and books, except that it uses maths rather than human language. The algorithm reads books repeatedly to refine its understanding of the text before generating a final summary. The second part, the character generator, generates characters for each level. Sentences use simple characters, chapters are more elaborate, and books can use up to 32 strokes. The third part, which is called decoder, tries to reconstruct what happened in chapters based on the book character, uses the chapter characters to reconstruct paragraphs, and takes in paragraph symbols to tell the story per sentence.</p>
+                <p>We gave the algorithm approximately 400 novels downloaded from <a href="https://github.com/google-deepmind/pg19" target="_blank" rel="noopener noreferrer" data-barba-prevent>Project Gutenberg</a> to refine book summary and character generation. When testing different settings for which we changed how exactly the algorithm improved in visually compressing books, we discovered that teaching the system to also guess a book's genre improved the overall results. We chose parameters that balanced its ability to correctly reconstruct a story based on its summary against symbols a human eye can tell apart.</p>
+                <p>When browsing through the books on the website, you’ll notice that some of them appear several times but with very different symbols. This is because computationally identifying what exactly is a paragraph or chapter can be hard, and it strongly depends on clear signals like headers such as “Chapter I”. This changed how sentences and paragraphs were combined to create a summary. We kept these examples in the library to show how the text structure shapes the drawings.</p>
+                <p>Up to now, we have only studied how the symbols are generated. But what they actually mean remains to be discovered. You can browse all of them on our website, and we invite you to help decode them.</p>
+                <p><em>Do you have an inkling</em>?</p>
+              </div>
+              <div class="visual">Visual / Animation</div>
+            </div>
+          </div>
+        </section>
+        <nav aria-label="Explore Inkling">
+          <section class="column books">
+            <button class="heading">Books</button>
+            <div class="scroll" role="group" aria-label="Books"><div class="list"></div></div>
+          </section>
+          <section class="column chapters">
+            <button class="heading">Chapters</button>
+            <div class="scroll" role="group" aria-label="Chapters"><div class="list"></div></div>
+          </section>
+          <section class="column paragraphs">
+            <button class="heading" title="Paragraphs">Paragraphs</button>
+            <div class="scroll" role="group" aria-label="Paragraphs"><div class="list"></div></div>
+          </section>
+          <section class="column sentences">
+            <button class="heading" title="Sentences">Sentences</button>
+            <div class="scroll" role="group" aria-label="Sentences"><div class="list"></div></div>
+          </section>
+        </nav>
+        <div class="stage">
+          <div class="controls">
+            <label hidden>Script type 1 <input type="radio" name="script" checked value="1"></label>
+            <label hidden title="Only one script is available in this collection">Script type 2 <input type="radio" name="script" value="2" disabled></label>
+            <button class="mode" role="switch" aria-checked="false">Mode</button>
+          </div>
+          <figure aria-live="polite" aria-atomic="true">
+            <div class="number">
+              <span data-level="Book"></span>
+              <span data-level="Chapter"></span>
+              <span data-level="Paragraph"></span>
+              <span data-level="Sentence"></span>
+            </div>
+            <div class="art" aria-hidden="true"></div>
+            <figcaption></figcaption>
+          </figure>
+        </div>
+        <aside class="stroke-controls" aria-label="Stroke settings" hidden>
+          <label>Weight <input name="weight" type="range" min="0.2" max="2.5" step="0.05"><output></output></label>
+          <label>Scale <input name="exponent" type="range" min="0" max="1" step="0.05"><output></output></label>
+          <label>Taper <input name="taper" type="range" min="0" max="0.5" step="0.01"><output></output></label>
+          <button type="button">Reset</button>
+          <span>Shift + S</span>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>
